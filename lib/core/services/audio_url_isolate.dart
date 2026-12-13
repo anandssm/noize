@@ -1,10 +1,66 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
 import 'yt-stream.dart' as stream_provider;
 import 'jiosaavn_isolate.dart';
+
+Future<Uri?> _resolveLinuxAudio(String videoId, String quality) async {
+  final format = switch (quality.toLowerCase()) {
+    'low' => 'worstaudio[protocol=https]',
+    'medium' => 'bestaudio[ext=m4a][protocol=https]/bestaudio[protocol=https]',
+    _ => 'bestaudio[protocol=https]',
+  };
+
+  try {
+    final process = await Process.start('yt-dlp', [
+      '--ignore-config',
+      '--js-runtimes',
+      'node',
+      '--no-playlist',
+      '--no-warnings',
+      '--check-formats',
+      '--socket-timeout',
+      '5',
+      '--retries',
+      '1',
+      '--extractor-retries',
+      '1',
+      '-f',
+      format,
+      '--get-url',
+      Uri.https('www.youtube.com', '/watch', {'v': videoId}).toString(),
+    ]);
+
+    final stdout = utf8.decoder.bind(process.stdout).join();
+    final stderr = process.stderr.drain<int>(0);
+    final (exitCode, output, _) = await (process.exitCode, stdout, stderr).wait
+        .timeout(
+          const Duration(seconds: 15),
+          onTimeout: () {
+            process.kill();
+            throw TimeoutException('YouTube audio resolution timed out');
+          },
+        );
+
+    final url = Uri.tryParse(output.trim());
+    if (exitCode == 0 &&
+        url != null &&
+        url.scheme == 'https' &&
+        url.hasAuthority) {
+      return url;
+    }
+  } on ProcessException {
+    // yt-dlp is optional. Continue with the built-in resolver.
+  } on TimeoutException {
+    debugPrint('External YouTube audio resolver timed out for $videoId');
+  }
+
+  return null;
+}
 
 Future<Map<String, dynamic>> _fetchYoutubeUrl(
   String videoId,
@@ -14,6 +70,18 @@ Future<Map<String, dynamic>> _fetchYoutubeUrl(
   debugPrint(
     'Fetching from YouTube for videoId: $videoId - current time: ${DateTime.now()}',
   );
+
+  if (Platform.isLinux && !forDownloading) {
+    final url = await _resolveLinuxAudio(videoId, streamingQuality);
+    if (url != null) {
+      return {
+        'success': true,
+        'url': url.toString(),
+        'expiry': int.tryParse(url.queryParameters['expire'] ?? ''),
+        'source': 'youtube',
+      };
+    }
+  }
 
   final streamProvider = await stream_provider.StreamProvider.fetch(videoId);
 
