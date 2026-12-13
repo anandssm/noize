@@ -38,6 +38,7 @@ import 'core/services/download_notification_service.dart';
 import 'core/services/smtc_service.dart';
 import 'core/services/crash_log_service.dart';
 import 'core/services/windows_file_service.dart';
+import 'core/services/yt_music_initializer.dart';
 
 String _ytMusicHlFromLanguage(String language) {
   switch (language) {
@@ -189,17 +190,10 @@ Future<void> main() async {
       final ytMusic = YTMusic();
       final ytMusicHl = _ytMusicHlFromLanguage(settingsProvider.language);
       try {
-        await ytMusic
-            .initialize(hl: ytMusicHl)
-            .timeout(
-              const Duration(seconds: 3),
-              onTimeout: () {
-                talker.warning(
-                  'YTMusic initialization timed out - continuing in offline mode',
-                );
-                return ytMusic;
-              },
-            );
+        await initializeYTMusic(
+          ytMusic,
+          language: ytMusicHl,
+        ).timeout(const Duration(seconds: 3));
         talker.info('YTMusic initialized successfully (hl=$ytMusicHl)');
       } catch (e, st) {
         talker.error(
