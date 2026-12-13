@@ -202,6 +202,8 @@ Noize is built with Flutter and community packages. Core stack overview:
 1.  Download the latest Linux build from the [website](https://noizeapp.netlify.app/).
 2.  Extract the archive and run the Noize executable.
 3.  Optionally, create a desktop entry for easy access.
+On Linux, installing `curl` enables a fallback if YouTube Music returns an
+unsupported-browser page during startup.
 
 ### iOS & macOS
 
